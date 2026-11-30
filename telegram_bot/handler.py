@@ -1,17 +1,49 @@
 """Telegram commands and notification callbacks."""
 from db.mongo import get_collection
 from gmail.auth import get_auth_url
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup,KeyboardButton,MenuButtonCommands,ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 from models.telegram_user import TelegramUser
 from repositories.users import UserRepository
 
 user_repository = UserRepository()
 
+BTN_CONNECT = "➕ Connect Gmail"
+BTN_ACCOUNTS = "📬 Accounts"
+BTN_DISCONNECT = "🗑️ Disconnect"
+
+COMMANDS = [
+    BotCommand("start", "Show welcome message & menu"),
+    BotCommand("connect", "Add a Gmail account"),
+    BotCommand("accounts", "View connected accounts"),
+    BotCommand("disconnect", "Remove a Gmail account"),
+]
+
+def main_menu_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        [
+            [KeyboardButton(BTN_CONNECT), KeyboardButton(BTN_ACCOUNTS)],
+            [KeyboardButton(BTN_DISCONNECT)],
+        ],
+        resize_keyboard=True,
+        is_persistent=True,
+        input_field_placeholder="Choose an action or type a command…",
+    )
+
+async def post_init(application) -> None:
+    await application.bot.set_my_commands(COMMANDS)
+    await application.bot.set_chat_menu_button(menu_button=MenuButtonCommands())
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     await user_repository.upsert_user(telegram_id=user.id, name=user.full_name or user.first_name)
-    await update.message.reply_text("Welcome!\n/connect — add Gmail\n/accounts — view connected accounts\n/disconnect — remove an account")
+    await context.bot.set_my_commands(COMMANDS)
+    await context.bot.set_chat_menu_button(chat_id=update.effective_chat.id, menu_button=MenuButtonCommands())
+    await update.message.reply_text(
+        "Welcome! Use the menu buttons below or open the Menu button to run commands.",
+        reply_markup=main_menu_keyboard(),
+    )
 
 async def connect_gmail(update: Update, context: ContextTypes.DEFAULT_TYPE):
     auth_url =  await get_auth_url(update.effective_user.id)
