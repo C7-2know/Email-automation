@@ -44,3 +44,10 @@ class GmailAccounts:
             {"_id":ObjectId(account_id)},
             {"$set":update_data},
         )
+
+    async def delete_gmail_account(self, account_id: str):
+        """Delete a Gmail account document by its ID."""
+        collection = get_collection("gmail_accounts")
+        result = await collection.delete_one({"_id": ObjectId(account_id)})
+        if result.deleted_count == 0:
+            raise ValueError(f"No Gmail account found with ID: {account_id}")   
