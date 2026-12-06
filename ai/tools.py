@@ -4,7 +4,7 @@ import uuid
 from email.mime.text import MIMEText
 from langchain_core.tools import tool
 from db.mongo import get_collection
-from models.documents import EmailDraft
+from models.gmail_account import EmailDraft
 
 def build_reply_tools(gmail_service, telegram_id):
     """Create request-scoped tools; no Gmail service or user is held globally."""
