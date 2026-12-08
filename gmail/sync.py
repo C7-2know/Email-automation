@@ -56,20 +56,34 @@ async def _process_message(account, service, message_id, notify):
 
 async def sync_account(account, notification_history_id, notify):
     """Process changes since the saved cursor and advance it only on full success."""
+    if not account.get("enabled", True):
+        logger.info(
+            "Skipping sync for disconnected account %s",
+            account.get("email"),
+        )
+        return 0
+    
     previous = account.get("history_id")
     if not previous:
         await get_collection("gmail_accounts").update_one({"_id": account["_id"]}, {"$set": {"history_id": str(notification_history_id)}})
         return 0
-    service =await build_gmail_service(account)
     try:
-        message_ids, newest = await _history_messages(service, previous)
-    except HttpError as exc:
-        if exc.resp.status == 404:  # Gmail history cursor expired: establish baseline, no backfill/duplicates.
-            logger.warning("Expired history cursor for account=%s", account.get("email"))
-            await get_collection("gmail_accounts").update_one({"_id": account["_id"]}, {"$set": {"history_id": str(notification_history_id), "updated_at": utcnow()}})
-            return 0
-        raise
-    for message_id in message_ids:
-        await _process_message(account, service, message_id, notify)
-    await get_collection("gmail_accounts").update_one({"_id": account["_id"]}, {"$set": {"history_id": newest, "updated_at": utcnow()}})
-    return len(message_ids)
+        service =await build_gmail_service(account)
+        try:
+            message_ids, newest = await _history_messages(service, previous)
+        except HttpError as exc:
+            if exc.resp.status == 404:  # Gmail history cursor expired: establish baseline, no backfill/duplicates.
+                logger.warning("Expired history cursor for account=%s", account.get("email"))
+                await get_collection("gmail_accounts").update_one({"_id": account["_id"]}, {"$set": {"history_id": str(notification_history_id), "updated_at": utcnow()}})
+                return 0
+            raise
+        for message_id in message_ids:
+            await _process_message(account, service, message_id, notify)
+        await get_collection("gmail_accounts").update_one({"_id": account["_id"]}, {"$set": {"history_id": newest, "updated_at": utcnow()}})
+        return len(message_ids)
+    except Exception:
+        logger.exception(
+            "Gmail authorization expired for %s",
+            account["email"],
+        )
+        raise 0

@@ -1,6 +1,8 @@
 """Telegram commands and notification callbacks."""
 from db.mongo import get_collection
 from gmail.auth import get_auth_url
+from repositories.gmail_account import GmailAccounts
+from services.gmail_account import GmailAccountService
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup,KeyboardButton,MenuButtonCommands,ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 from models.telegram_user import TelegramUser
@@ -87,8 +89,27 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     parts = query.data.split(":")
     if parts[0] == "disc" and len(parts) == 2:
         from bson import ObjectId
-        result = await get_collection("gmail_accounts").delete_one({"_id": ObjectId(parts[1]), "telegram_id": user_id})
-        await query.edit_message_text("Account disconnected." if result.deleted_count else "Account not found.")
+        account_service = GmailAccountService() 
+        account_repo = GmailAccounts()
+        account_id = parts[1]
+        account = await account_repo.get_gmail_account_by_id(account_id)
+        if not account:
+            await query.edit_message_text("Account not found.")
+            return
+
+        if not account.get("enabled", True):
+            await query.edit_message_text("This account is already disconnected.")
+            return
+        result = await account_service.disconnect_gmail_account(account)
+        if result.get("success"):
+            message = f"✅ {account['email']} has been disconnected."
+        else:
+            message = (
+                f"⚠️ Disconnection of {account['email']} is incomplete. "
+                "Google access revocation may need to be retried."
+            )
+
+        await query.edit_message_text(message)
         return
     if len(parts) != 3 or parts[0] != "n": return
     from bson import ObjectId
@@ -111,7 +132,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         from gmail.auth import build_gmail_service
         from ai.agent_graph import build_reply_agent
         from langchain_core.messages import HumanMessage
-        agent = await build_reply_agent(build_gmail_service(account), user_id)
+        gmail_service = await build_gmail_service(account)
+        agent = await build_reply_agent(gmail_service, user_id)
         result = await agent.ainvoke({"messages": [HumanMessage(content=f"Draft a reply to thread {notification['thread_id']}. Use get_email_thread then save_draft.")]})
         draft_id = next((str(m.content).split("DRAFT_SAVED:")[-1].strip() for m in result["messages"] if "DRAFT_SAVED:" in str(getattr(m, "content", ""))), "")
         draft = await get_collection("email_drafts").find_one({"draft_id": draft_id, "telegram_id": user_id})
