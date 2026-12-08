@@ -14,6 +14,13 @@ class GmailAccounts:
             raise ValueError(f"No Gmail account found for email: {email}")
         return account
 
+    async def get_gmail_account_by_id(self, account_id: str) -> dict:
+        """Retrieve a Gmail account document by its ID."""
+        collection = get_collection("gmail_accounts")
+        account = await collection.find_one({"_id": ObjectId(account_id)})
+        if not account:
+            raise ValueError(f"No Gmail account found for ID: {account_id}")
+        return account
 
     async def create_or_update_gmail_account(self, telegram_id: int, email: str, credentials):
         """Upsert one independent account per mailbox (not an array per user)."""
@@ -24,6 +31,7 @@ class GmailAccounts:
             refresh_token=credentials.refresh_token,
             token_expiry=credentials.expiry.isoformat() if credentials.expiry else None,
             updated_at=now,
+            status="connected",
         ).model_dump(exclude_none=True)
         saved_account = await collection.update_one(
             {"email": email.lower()}, {"$set": account, "$setOnInsert": {"created_at": now}}, upsert=True
@@ -48,6 +56,13 @@ class GmailAccounts:
     async def delete_gmail_account(self, account_id: str):
         """Delete a Gmail account document by its ID."""
         collection = get_collection("gmail_accounts")
-        result = await collection.delete_one({"_id": ObjectId(account_id)})
-        if result.deleted_count == 0:
-            raise ValueError(f"No Gmail account found with ID: {account_id}")   
+        await collection.update_one(
+            {"_id": account_id},
+            {
+                "$set": {
+                    "enabled": False,
+                    "status": "disconnecting",
+                    "updated_at": utcnow(),
+                }
+            },
+        )
