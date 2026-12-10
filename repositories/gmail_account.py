@@ -14,10 +14,13 @@ class GmailAccounts:
             raise ValueError(f"No Gmail account found for email: {email}")
         return account
 
-    async def get_gmail_account_by_id(self, account_id: str) -> dict:
+    async def get_gmail_account_by_id(self, account_id: str, telegram_id: int | None=None) -> dict:
         """Retrieve a Gmail account document by its ID."""
         collection = get_collection("gmail_accounts")
-        account = await collection.find_one({"_id": ObjectId(account_id)})
+        query = {"_id": ObjectId(account_id)}
+        if telegram_id is not None:
+            query["telegram_id"] = telegram_id
+        account = await collection.find_one(query)
         if not account:
             raise ValueError(f"No Gmail account found for ID: {account_id}")
         return account
@@ -38,7 +41,7 @@ class GmailAccounts:
         )
         return saved_account
 
-    async def update_tokens(account_id, access_token, refresh_token, token_expiry: datetime | None):
+    async def update_tokens(self, account_id, access_token, refresh_token, token_expiry: datetime | None):
         update_data = {
             "access_token": access_token,
             "token_expiry": token_expiry,
@@ -53,8 +56,8 @@ class GmailAccounts:
             {"$set":update_data},
         )
 
-    async def delete_gmail_account(self, account_id: str):
-        """Delete a Gmail account document by its ID."""
+    async def mark_disconnecting(self, account_id: str):
+        """Mark a Gmail account as disconnecting."""
         collection = get_collection("gmail_accounts")
         await collection.update_one(
             {"_id": account_id},
@@ -64,5 +67,27 @@ class GmailAccounts:
                     "status": "disconnecting",
                     "updated_at": utcnow(),
                 }
+            },
+        )
+
+    async def disconnect_gmail_account(self, account_id: str) -> dict:
+        """Disconnect a Gmail account."""
+        collection = get_collection("gmail_accounts")
+        return await collection.update_one(
+            {"_id": ObjectId(account_id)},
+            {
+                "$set": {
+                    "enabled": False,
+                    "status": "disconnected",
+                    "disconnected_at": utcnow(),
+                    "updated_at": utcnow(),
+                },
+                "$unset": {
+                    "access_token": "",
+                    "refresh_token": "",
+                    "token_expiry": "",
+                    "watch_expiration": "",
+                    "watch_topic": "",
+                },
             },
         )
