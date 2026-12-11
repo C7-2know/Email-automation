@@ -6,7 +6,7 @@ async def notify_telegram(account: dict, processed: dict) -> None:
     # Lazy imports prevent a missing optional Telegram dependency from stopping
     # FastAPI routes from loading; sending a Telegram notification still needs it.
     from telegram import Bot
-    from telegram_bot.handler import send_email_notification
+    from telegram_bot.notifications import send_email_notification
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is not configured")
