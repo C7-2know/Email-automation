@@ -49,8 +49,21 @@ async def _process_message(account, service, message_id, notify):
             await processed.update_one({"_id": notification["_id"]}, {"$set": {"notified_at": utcnow()}})
             print(f"Notification sent for message {message_id} to Telegram ID {account['telegram_id']}")
         return True
-    except Exception:
-        # Do not retain a partial claim: a later Pub/Sub delivery can safely retry it.
+    except HttpError as exc:
+        if exc.resp.status == 404:
+            logger.warning(
+                "Message %s is no longer available in Gmail account %s",
+                message_id,
+                account["email"],
+            )
+
+            await processed.delete_one({"_id": claim["_id"]})
+            return False
+
+        await processed.delete_one({"_id": claim["_id"]})
+        raise
+    except Exception as exc:
+        # later Pub/Sub delivery can safely retry it.
         await processed.delete_one({"_id": claim["_id"]})
         raise
 
@@ -86,4 +99,4 @@ async def sync_account(account, notification_history_id, notify):
             "Gmail authorization expired for %s",
             account["email"],
         )
-        raise 0
+        raise

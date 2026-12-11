@@ -21,7 +21,7 @@ class GmailAccountService:
         and its Google OAuth token is revoked.
         """
         gmail_account_repo = GmailAccounts()
-        deleted = await gmail_account_repo.delete_gmail_account(account["_id"])
+        marked = await gmail_account_repo.mark_disconnecting(account["_id"])
         warnings = []
 
         # 2. Stop Gmail push notifications.
@@ -63,29 +63,11 @@ class GmailAccountService:
                     account["email"],
                 )
                 warnings.append("Could not revoke Google OAuth access.")
+        else:
+            warnings.append("No token available to revoke Google OAuth access.")
 
-        # 4. Update the account's final state.
-        update = {
-            "$set": {
-                "enabled": False,
-                "status": "disconnected" if revoked else "revocation_pending",
-                "updated_at": utcnow(),
-                "disconnected_at": utcnow(),
-            },
-            "$unset": {
-                "access_token": "",
-                "token_expiry": "",
-                "watch_expiration": "",
-                "watch_topic": "",
-            },
-        }
-
-        # Keep the refresh token if revocation failed so it can be retried.
-        if revoked:
-            update["$unset"]["refresh_token"] = ""
-
-        await collection.update_one({"_id": account_id}, update)
-
+        await gmail_account_repo.disconnect_account(account["_id"], revocation_succeeded=revoked)
+            
         return {
             "success": revoked,
             "warnings": warnings,

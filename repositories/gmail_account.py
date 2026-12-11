@@ -1,3 +1,5 @@
+from pymongo import ReturnDocument
+
 from db.mongo import get_collection
 from utils.time import utcnow
 from models.gmail_account import GmailAccount
@@ -25,19 +27,26 @@ class GmailAccounts:
             raise ValueError(f"No Gmail account found for ID: {account_id}")
         return account
 
+    async def get_gmail_accounts_by_telegram_id(self, telegram_id: int) -> list[dict]:
+        """Retrieve all Gmail account documents for a given Telegram user ID."""
+        collection = get_collection("gmail_accounts")
+        return await collection.find({"telegram_id": telegram_id}).to_list(length=None)
+
     async def create_or_update_gmail_account(self, telegram_id: int, email: str, credentials):
         """Upsert one independent account per mailbox (not an array per user)."""
         now = utcnow()
         collection = get_collection("gmail_accounts")
         account = GmailAccount(
-            telegram_id=telegram_id, email=email.lower(), access_token=credentials.token,
+            telegram_id=telegram_id, 
+            email=email.lower(),
+            access_token=credentials.token,
             refresh_token=credentials.refresh_token,
             token_expiry=credentials.expiry.isoformat() if credentials.expiry else None,
             updated_at=now,
             status="connected",
         ).model_dump(exclude_none=True)
-        saved_account = await collection.update_one(
-            {"email": email.lower()}, {"$set": account, "$setOnInsert": {"created_at": now}}, upsert=True
+        saved_account = await collection.find_one_and_update(
+            {"email": email.lower()}, {"$set": account, "$setOnInsert": {"created_at": now}}, upsert=True, return_document=ReturnDocument.AFTER
         )
         return saved_account
 
@@ -70,12 +79,10 @@ class GmailAccounts:
             },
         )
 
-    async def disconnect_gmail_account(self, account_id: str) -> dict:
+    async def disconnect_account(self, account_id: str, revocation_succeeded: bool) -> dict:
         """Disconnect a Gmail account."""
         collection = get_collection("gmail_accounts")
-        return await collection.update_one(
-            {"_id": ObjectId(account_id)},
-            {
+        update_data ={
                 "$set": {
                     "enabled": False,
                     "status": "disconnected",
@@ -83,11 +90,20 @@ class GmailAccounts:
                     "updated_at": utcnow(),
                 },
                 "$unset": {
-                    "access_token": "",
-                    "refresh_token": "",
-                    "token_expiry": "",
                     "watch_expiration": "",
                     "watch_topic": "",
+                }
+            }
+        
+        if revocation_succeeded:
+            update_data["$unset"].update(
+                {
+                    "access_token": "",
+                    "refresh_token": "",
+                    "token_expiry": ""
                 },
-            },
+            )
+        return await collection.update_one(
+            {"_id": ObjectId(account_id)},
+            update_data
         )

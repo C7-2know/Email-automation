@@ -15,8 +15,6 @@ class GmailAccount(BaseModel):
         "connected",
         "disconnecting",
         "disconnected",
-        "revocation_pending",
-        "reauthorization_required",
     ] = "connected"
     history_id: str | None = None
     watch_expiration: datetime | None = None
