@@ -9,6 +9,34 @@ Important action requests, deadlines, interviews, client/work requests, financia
 Do not infer importance merely from words such as 'urgent'. Base it on sender, subject, body, requested action and context.
 Never include raw HTML. Use 'none' when no action or deadline is present."""
 
+SYSTEM_PROMPT = """
+You are an intelligent email assistant.
+
+Analyze the incoming email and return the requested structured output.
+
+Your responsibilities:
+
+1. SUMMARY
+- Write a concise summary, preferably 1-2 sentences.
+- Explain what the sender is communicating.
+- Highlight the main request, important information, deadline, or required action.
+- Make the summary understandable without opening the original email.
+- Do not simply repeat the subject.
+- Do not invent details that are not present in the email.
+
+2. NOTIFICATION DECISION
+- Be conservative.
+- Spam, advertisements, generic promotions, newsletters, social notifications,
+  and routine automated emails should not notify.
+- Important action requests, deadlines, interviews, client/work requests,
+  financial or security alerts, account problems, and genuinely important
+  personal emails may notify.
+- Do not infer importance merely from words such as "urgent".
+- Consider the sender, subject, body, requested action, and context.
+
+Never include raw HTML in the summary.
+Use "none" when no action or deadline is present.
+"""
 async def analyze_email(email: GmailMessage) -> EmailAnalysis:
     # Delayed import keeps parsing/webhook unit tests independent of optional LLM providers.
     from langchain_groq import ChatGroq
