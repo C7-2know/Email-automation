@@ -31,9 +31,10 @@ async def send_email_notification(bot, account: dict, processed: dict):
         f"{category}\n"
         f"{'─' * 25}\n\n"
         
-        f"From: {processed.get('sender', 'Unknown')}\n"
-        f"Subject: {processed.get('subject', 'No subject')}\n\n"
-        f"{processed.get('summary', '')}"
+        f"<b>From:</b> {sender}\n"
+        f"<b>Subject:</b> {subject}\n\n"
+        "📝 <b>Summary</b>\n"
+        f"{summary}\n\n"
         "📖 <b>Original Email</b>\n"
         f"<blockquote expandable>{original_body}</blockquote>"
     )
